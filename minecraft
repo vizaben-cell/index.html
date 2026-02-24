@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>JS Minecraft Clone</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #87CEEB; }
+        #hud { position: absolute; top: 10px; left: 10px; color: white; font-family: Arial; text-shadow: 2px 2px black; pointer-events: none; }
+    </style>
+</head>
+<body>
+    <div id="hud">Click to Start | WASD: Move | Space: Jump | L-Click: Break | R-Click: Place</div>
+    <script type="module">
+        import * as THREE from 'https://cdn.skypack.dev';
+        import { PointerLockControls } from 'https://cdn.skypack.dev/examples/jsm/controls/PointerLockControls.js';
+
+        // 1. Core Scene Setup
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87ceeb);
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // 2. Lighting
+        scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+        const sun = new THREE.DirectionalLight(0xffffff, 0.5);
+        sun.position.set(10, 20, 10);
+        scene.add(sun);
+
+        // 3. Chunk & World System
+        const blockSize = 1;
+        const chunkSize = 16;
+        const boxGeo = new THREE.BoxGeometry(blockSize, blockSize, blockSize);
+        const grassMat = new THREE.MeshLambertMaterial({ color: 0x2ecc71 });
+        const dirtMat = new THREE.MeshLambertMaterial({ color: 0x795548 });
+
+        // Generate a 16x16 Starting Chunk
+        for (let x = 0; x < chunkSize; x++) {
+            for (let z = 0; z < chunkSize; z++) {
+                const cube = new THREE.Mesh(boxGeo, grassMat);
+                cube.position.set(x, 0, z);
+                scene.add(cube);
+            }
+        }
+
+        // 4. Player Controls
+        const controls = new PointerLockControls(camera, document.body);
+        document.addEventListener('click', () => controls.lock());
+        
+        let velocity = new THREE.Vector3();
+        let moveF = false, moveB = false, moveL = false, moveR = false, canJump = false;
+
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'KeyW') moveF = true;
+            if (e.code === 'KeyS') moveB = true;
+            if (e.code === 'KeyA') moveL = true;
+            if (e.code === 'KeyD') moveR = true;
+            if (e.code === 'Space' && canJump) { velocity.y = 10; canJump = false; }
+        });
+        document.addEventListener('keyup', (e) => {
+            if (e.code === 'KeyW') moveF = false;
+            if (e.code === 'KeyS') moveB = false;
+            if (e.code === 'KeyA') moveL = false;
+            if (e.code === 'KeyD') moveR = false;
+        });
+
+        // 5. Build/Break Interaction
+        const raycaster = new THREE.Raycaster();
+        document.addEventListener('mousedown', (e) => {
+            if (!controls.isLocked) return;
+            raycaster.setFromCamera(new THREE.Vector2(), camera);
+            const intersects = raycaster.intersectObjects(scene.children);
+            if (intersects.length > 0) {
+                const intersect = intersects[0];
+                if (e.button === 0) { // Left Click: Break
+                    scene.remove(intersect.object);
+                } else if (e.button === 2) { // Right Click: Place
+                    const newCube = new THREE.Mesh(boxGeo, dirtMat);
+                    newCube.position.copy(intersect.object.position).add(intersect.face.normal);
+                    scene.add(newCube);
+                }
+            }
+        });
+        window.oncontextmenu = (e) => e.preventDefault();
+
+        // 6. Game Loop (Gravity & Movement)
+        camera.position.set(8, 2, 8);
+        let prevTime = performance.now();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = performance.now();
+            const delta = (time - prevTime) / 1000;
+
+            velocity.y -= 25 * delta; // Gravity
+            velocity.x -= velocity.x * 10 * delta;
+            velocity.z -= velocity.z * 10 * delta;
+
+            if (moveF) velocity.z += 80 * delta;
+            if (moveB) velocity.z -= 80 * delta;
+            if (moveL) velocity.x -= 80 * delta;
+            if (moveR) velocity.x += 80 * delta;
+
+            controls.moveRight(velocity.x * delta);
+            controls.moveForward(velocity.z * delta);
+            camera.position.y += velocity.y * delta;
+
+            if (camera.position.y < 2) { // Floor collision
+                velocity.y = 0;
+                camera.position.y = 2;
+                canJump = true;
+            }
+
+            renderer.render(scene, camera);
+            prevTime = time;
+        }
+        animate();
+    </script>
+</body>
+</html>
